@@ -1,0 +1,99 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Studio — Mother Tongue</title><link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;1,6..96,400&family=Inter:wght@400;500&family=Lora:ital,wght@0,400;1,400&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/account.css?v=3"><style>
+body{color:#351f28;background:#faf6ef}header,.reader-toolbar{background:#351f28}.nav{min-height:68px}.brand{font-size:27px}.nav>a:last-child{font-size:13px}.shell{max-width:870px}.page{padding-top:32px}.page-title{font-family:'Bodoni Moda',Georgia,serif;margin-bottom:8px}.account{padding:0;border:none;background:transparent;margin:auto}.account:has(#auth:not(:empty)){padding:16px;background:#fbf8f2}.account-links{margin-top:12px}.cover{padding:clamp(22px,5vw,42px);background:#59263b;color:#fff9ee;margin:18px 0 30px}.cover h2{font:400 clamp(28px,6vw,48px)/1.16 'Bodoni Moda',Georgia,serif;margin:10px 0 24px}.button{background:#fff8eb;color:#421e2d;border-color:#fff8eb;font-weight:500;padding:13px 18px}.buttons{display:flex;flex-wrap:wrap;gap:12px}#wardrobe{background:transparent;color:inherit}.cover a{display:inline-block;color:inherit;margin-top:20px;font-size:13px}h2,summary{font:400 23px Lora,Georgia,serif;cursor:pointer}.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:0 22px;margin:12px 0 22px}.links a{display:flex;justify-content:space-between;padding:13px 0;font-size:14px;border-bottom:1px solid #351f2838;text-decoration:none}.links a:after{content:'↗';margin-left:10px}.links a:hover{text-decoration:underline}.reader-toolbar{gap:10px}.reader-toolbar button{font-size:14px;padding:10px 0}#guide iframe{height:calc(100vh - 56px);height:calc(100dvh - 56px)}#logout,#retry{font-size:14px}.nav{flex-wrap:nowrap}.nav a{white-space:nowrap}#status{margin:0}.page .account{max-width:none}#auth{max-width:440px;margin:auto}@media(max-width:510px){.buttons button{width:100%}.brand{font-size:23px}.reader-toolbar span{font-size:11px}.account:has(#auth:not(:empty)){padding:0}}
+</style></head>
+<body><header><div class="shell nav"><a class="brand" href="/">Mother <em>Tongue</em></a><a href="/espace/">Mon espace</a></div></header>
+<main class="shell page"><h1 class="page-title">Studio</h1>
+<div class="account"><p id="status" role="status" aria-live="polite">Connexion en cours…</p><div id="auth"></div></div>
+<div id="collection" hidden>
+<article class="cover"><p class="eyebrow">Guide en ligne</p><h2>Les essentiels <em>au naturel</em></h2>
+<div class="buttons"><button class="button" id="read">Lire la version en ligne</button><button class="button" id="wardrobe">Ouvrir le vestiaire</button></div><a href="/guides/essentiels/" target="_blank" rel="noopener">Voir la page de vente ↗</a></article>
+<h2>Pages du site</h2><nav class="links" aria-label="Pages du site"><a href="/">Accueil</a><a href="/plateforme/">La plateforme</a><a href="/guides/">Les guides</a><a href="/espace/">Mon espace</a><a href="/guides/essentiels/">Les essentiels au naturel</a><a href="/acheter/essentiels/">Page d’achat</a></nav>
+<details hidden id="working"><summary>Fichiers de travail</summary><p class="fine">Ces copies privées s’ouvrent dans ChatGPT avec ton compte personnel. Elles peuvent différer des guides publiés.</p><div id="drafts" class="links"></div></details></div>
+<div class="account-links"><button hidden class="text-button" id="retry">Réessayer</button><button hidden class="text-button" id="logout">Se déconnecter</button></div>
+<section id="reader" hidden><div class="reader-toolbar"><button id="close-reader">‹ Studio</button><span>Les essentiels au naturel</span></div><div id="guide"></div></section></main>
+<script defer src="/assets/clerk-fr.js"></script><script>
+'use strict';
+const el=id=>document.getElementById(id), statusEl=el('status');
+const query=new URLSearchParams(location.search);
+const shortcut=['vestiaire','essentiels'].includes(query.get('guide'))?query.get('guide'):'';
+const base='/studio/'+(shortcut?'?guide='+shortcut:'');
+const signupURL=base+(shortcut?'&':'?')+'inscription=1';
+let generation=0, current='', lastFocus, opened=false;
+async function request(path,g){
+ const token=await Clerk.session.getToken({skipCache:true});
+ if(!token||g!==generation)throw Error();
+ const r=await fetch('https://sarah-guides-test.sarah-777.workers.dev/v1/'+path,{cache:'no-store',headers:{Authorization:'Bearer '+token}});
+ if(!r.ok||g!==generation)throw Error();
+ return r;
+}
+function closeBook(){
+ el('guide').replaceChildren();el('reader').hidden=true;
+ document.body.style.overflow='';lastFocus?.focus();
+ if(opened){history.replaceState(null,'','/studio/');opened=false;}
+}
+function lock(){
+ generation++;closeBook();el('collection').hidden=true;el('drafts').replaceChildren();
+ el('auth').replaceChildren();el('retry').hidden=true;el('logout').hidden=true;
+}
+async function openBook(part){
+ const g=generation;
+ if(el('collection').hidden||el('read').disabled)return;
+ lastFocus=part==='vestiaire'?el('wardrobe'):el('read');
+ el('read').disabled=el('wardrobe').disabled=true;
+ statusEl.textContent='Ouverture du guide…';
+ try{
+  const r=await request('guide',g);
+  if(!r.headers.get('content-type')?.includes('text/html'))throw Error();
+  let html=await r.text();
+  if(g!==generation||!Clerk.session||Clerk.session.id!==current)return;
+  if(part==='vestiaire'){
+   const jump='<script>window.addEventListener("load",function(){const u=document.querySelector("details.brand-universe");if(u){u.open=true;requestAnimationFrame(()=>u.scrollIntoView({block:"start",behavior:"instant"}))}})<\/script>';
+   html=html.replace('</body>',jump+'</body>');
+  }
+  const frame=document.createElement('iframe');frame.title='Les essentiels au naturel';
+  frame.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
+  frame.srcdoc=html;
+  el('reader').hidden=false;el('guide').replaceChildren(frame);document.body.style.overflow='hidden';el('close-reader').focus();
+  statusEl.textContent='Accès administratrice · Lecture sans achat';opened=true;
+ }catch{if(g===generation)statusEl.textContent='Ouverture impossible. Vérifie ta connexion puis réessaie.'}
+ finally{el('read').disabled=el('wardrobe').disabled=false}
+}
+async function render(){
+ const g=++generation;
+ current=Clerk.session?.id||'';
+ if(!current){
+  statusEl.textContent='Connecte-toi avec ton compte de lecture.';
+  const signup=query.has('inscription');
+  Clerk[signup?'mountSignUp':'mountSignIn'](el('auth'),{forceRedirectUrl:location.origin+base,signUpForceRedirectUrl:location.origin+base,signInUrl:base,signUpUrl:signupURL,appearance:{variables:{colorPrimary:'#54253a',colorBackground:'#fbf8f2',fontFamily:'Inter,Arial,sans-serif'}}});
+  return;
+ }
+ el('logout').hidden=false;statusEl.textContent='Vérification de ton accès…';
+ try{
+  const d=await(await request('status',g)).json();
+  if(g!==generation)return;
+  if(d.admin!==true){statusEl.textContent='Ce compte n’a pas accès au Studio. Retrouve tes achats dans Mon espace.';el('retry').hidden=false;return}
+  statusEl.textContent='Accès administratrice · Lecture sans achat';
+  for(const [title,id] of Object.entries(d.drafts||{})){
+   if(!/^libfile_[a-zA-Z0-9_-]+$/.test(id))continue;
+   const a=document.createElement('a');a.href='https://chatgpt.com/library?file_id='+id+'&account_id=personal';a.target='_blank';a.rel='noopener noreferrer';a.textContent=title;el('drafts').append(a);
+  }
+  el('working').hidden=!el('drafts').childElementCount;
+  el('collection').hidden=false;
+  if(shortcut&&location.search.includes('guide='))await openBook(shortcut);
+ }catch{if(g===generation){statusEl.textContent='Ton accès n’a pas pu être vérifié.';el('retry').hidden=false}}
+}
+async function bootAccount(){
+ try{
+  await Clerk.load({localization:window.sarahClerkFrench,ui:{ClerkUI:window.__internal_ClerkUICtor}});
+  Clerk.addListener(({session})=>{if((session?.id||'')!==current){lock();render()}},{notify:false});
+  await render();
+ }catch{statusEl.textContent='Connexion indisponible. Recharge cette page.';el('retry').hidden=false}
+}
+el('logout').onclick=()=>{lock();Clerk.signOut({redirectUrl:location.origin+'/studio/'})};
+el('retry').onclick=()=>location.reload();
+el('read').onclick=()=>openBook('essentiels');
+el('wardrobe').onclick=()=>openBook('vestiaire');
+el('close-reader').onclick=closeBook;
+window.addEventListener('pagehide',lock);
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+</script><script defer crossorigin="anonymous" src="https://clerk.sarahmsika.com/npm/@clerk/ui@1/dist/ui.browser.js"></script><script defer crossorigin="anonymous" data-clerk-publishable-key="pk_live_Y2xlcmsuc2FyYWhtc2lrYS5jb20k" src="https://clerk.sarahmsika.com/npm/@clerk/clerk-js@6/dist/clerk.browser.js" onload="bootAccount()" onerror="document.getElementById('status').textContent='La connexion est indisponible. Rechargez la page.'"></script></body></html>

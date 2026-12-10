@@ -16,6 +16,16 @@ async function checkAccess(){
  statusEl.textContent='Vérification de votre accès…';
  try{
   const d=await(await accountRequest('/status')).json();
+  if(d.admin===true){
+   statusEl.textContent='Accès administratrice · Lecture sans achat';
+   buy.hidden=true;openGuide.hidden=false;
+   if(!document.getElementById('studio-link')){
+    const studio=document.createElement('a');studio.id='studio-link';studio.href='/studio/';studio.textContent='Ouvrir le Studio';
+    document.getElementById('check').parentElement.prepend(studio);
+   }
+   return true;
+  }
+  document.getElementById('studio-link')?.remove();
   statusEl.textContent=d.paid?'Votre guide vous attend. Bonne lecture.':new URLSearchParams(location.search).get('retour')==='paiement'?'Aucun paiement confirmé n’a encore été retrouvé pour ce compte. Vérifiez que vous utilisez la même adresse e-mail que sur Stripe, puis actualisez votre accès.':'Connectée à votre espace. Retrouvez ici vos guides après votre achat.';
   buy.hidden=d.paid;openGuide.hidden=!d.paid;
   return d.paid;
